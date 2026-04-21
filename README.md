@@ -1,4 +1,4 @@
-# TriviaVault
+# WiiTriviaVault
 
 A multi-source research tool for trivia contests. Scrapes and indexes data from public sources into a local PostgreSQL database, with live Wikipedia search for broad coverage.
 
@@ -14,7 +14,7 @@ Scrapers (data collection)
   └── scripts.py       — Movie/TV scripts
 
 PostgreSQL (TrueNAS)
-  └── trivia_vault database
+  └── wii_wii_trivia_vault database
 
 Search Layer
   ├── query.py         — Unified parallel search across all DB sources
@@ -33,14 +33,14 @@ Set environment variables or edit `config.py`:
 ```
 TV_DB_HOST      — TrueNAS IP address
 TV_DB_PORT      — PostgreSQL port (default 5432)
-TV_DB_NAME      — trivia_vault
+TV_DB_NAME      — wii_trivia_vault
 TV_DB_USER      — your db user
 TV_DB_PASSWORD  — your db password
 ```
 
 ### 3. Initialize the database
 ```
-psql -h <truenas_ip> -U trivia_user -d trivia_vault -f db/schema.sql
+psql -h <truenas_ip> -U trivia_user -d wii_trivia_vault -f db/schema.sql
 ```
 
 ### 4. Run scrapers
