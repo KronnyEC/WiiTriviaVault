@@ -1,0 +1,15 @@
+Project,Description,Category,Priority,Status,Owner,Est. Effort,Dependencies,Last Updated,Notes
+Past Question Search,Automatically search past trivia questions from archives,Search & Archives,High,Not Started,,,None,,Easy interface for searching question history
+Box Art OCR,Scan cereal/cookie/etc box images with OCR to extract searchable text,Image & OCR,High,Not Started,Dusty,Medium,None,,Dusty to source images
+iSpot Subscription,Subscribe to iSpot during trivia for real-time ad identification,Video & Broadcast,High,Not Started,,Low,None,,Active during contest only
+Movie Frame OCR,Pull out every frame of a movie and run OCR for text matching,Image & OCR,Medium,Not Started,,Large,None,,
+Music Question Matching,Download every top 100 song and match against trivia questions,Music,High,Not Started,,Large,None,,~1500 points if all matched
+AmoebaSearch Improvements,Improve existing AmoebaSearch tool,Search & Archives,High,In Progress,,Medium,None,,Tag more albums; improve search; add dates
+Comic Covers,Scrape comic cover images,Image & OCR,Medium,Not Started,,Medium,None,,Source: https://www.coverbrowser.com/
+eBay Vintage Print Ads,Download eBay vintage print ad posts and run OCR,Image & OCR,Medium,Not Started,,Large,None,,Make text searchable
+Vintage Ad Browser,Scrape site and run OCR on ads,Image & OCR,Medium,Not Started,,Medium,None,,Source: https://www.vintageadbrowser.com/
+Super Bowl Ads Spreadsheet,Build searchable spreadsheet of all Super Bowl ads,Video & Broadcast,High,Not Started,,Medium,None,,
+Major Sporting Events,Download and archive all major sporting events,Sports & Stats,Medium,Not Started,,Large,None,,
+Live Song Detection,Background Shazam during contest to auto-identify every song played,Music,High,Not Started,,Medium,None,,Log songs to look for patterns
+SNL Catalogue,Catalogue of SNL skits with title/actors/date/keyword-searchable descriptions,Search & Archives,Medium,Not Started,,Large,None,,
+Scripts Archive,Download all scripts and make them searchable,Search & Archives,Medium,Not Started,,Large,None,,
