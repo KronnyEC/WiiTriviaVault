@@ -5,3 +5,10 @@ DB_PORT     = int(os.getenv("TV_DB_PORT", 5432))
 DB_NAME     = os.getenv("TV_DB_NAME", "wii_trivia_vault")
 DB_USER     = os.getenv("TV_DB_USER", "trivia_user")
 DB_PASSWORD = os.getenv("TV_DB_PASSWORD", "your_password")
+
+# eBay Browse API — create a production keyset at https://developer.ebay.com/my/keys
+EBAY_CLIENT_ID     = os.getenv("TV_EBAY_CLIENT_ID", "")
+EBAY_CLIENT_SECRET = os.getenv("TV_EBAY_CLIENT_SECRET", "")
+
+# Where downloaded ad images are stored (point at a TrueNAS share for the full run)
+ADS_IMAGE_DIR = os.getenv("TV_ADS_IMAGE_DIR", "data/ads")

@@ -48,6 +48,8 @@ psql -h <truenas_ip> -U trivia_user -d wii_trivia_vault -f db/schema.sql
 python -m scrapers.imdb
 python -m scrapers.billboard
 python -m scrapers.lyrics
+python -m scrapers.ebay_ads   # needs TV_EBAY_CLIENT_ID / TV_EBAY_CLIENT_SECRET
+python -m ocr.images          # OCRs downloaded ad images (brew install tesseract)
 ```
 
 ### 5. Search

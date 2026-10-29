@@ -1,0 +1,130 @@
+# eBay vintage print ad scraper — uses the official Browse API (not page scraping)
+# Docs: https://developer.ebay.com/api-docs/buy/browse/resources/item_summary/methods/search
+# Needs TV_EBAY_CLIENT_ID / TV_EBAY_CLIENT_SECRET (see config.py).
+#
+# Listings disappear once they end, so images are downloaded immediately rather than
+# hot-linked. OCR is a separate pass: python -m ocr.images
+
+import base64
+import os
+import re
+import time
+import requests
+from config import EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ADS_IMAGE_DIR
+from db.connection import get_conn, release_conn
+
+TOKEN_URL  = "https://api.ebay.com/identity/v1/oauth2/token"
+SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
+PAGE_SIZE  = 200      # API maximum
+MAX_OFFSET = 10000    # API caps offset + limit at 10,000 per query
+
+# One query per decade keeps each under the 10k result cap
+QUERIES = [f"{decade}s print ad" for decade in range(1900, 2000, 10)]
+
+YEAR_RE = re.compile(r"\b(18[5-9]\d|19\d\d|200\d)\b")
+
+_token = None
+_token_expires = 0
+
+
+def get_token():
+    """Application access token (client credentials grant), cached until near expiry."""
+    global _token, _token_expires
+    if _token and time.time() < _token_expires - 60:
+        return _token
+    if not EBAY_CLIENT_ID or not EBAY_CLIENT_SECRET:
+        raise RuntimeError("Set TV_EBAY_CLIENT_ID and TV_EBAY_CLIENT_SECRET")
+    creds = base64.b64encode(f"{EBAY_CLIENT_ID}:{EBAY_CLIENT_SECRET}".encode()).decode()
+    r = requests.post(TOKEN_URL, headers={
+        "Authorization": f"Basic {creds}",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }, data={
+        "grant_type": "client_credentials",
+        "scope": "https://api.ebay.com/oauth/api_scope",
+    })
+    r.raise_for_status()
+    body = r.json()
+    _token = body["access_token"]
+    _token_expires = time.time() + body["expires_in"]
+    return _token
+
+
+def search(query, offset=0):
+    r = requests.get(SEARCH_URL, headers={
+        "Authorization": f"Bearer {get_token()}",
+        "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
+    }, params={"q": query, "limit": PAGE_SIZE, "offset": offset})
+    r.raise_for_status()
+    return r.json()
+
+
+def full_size_image(url):
+    """Search results return thumbnails (s-l225 etc.); s-l1600 is the largest eBay serves."""
+    return re.sub(r"s-l\d+", "s-l1600", url)
+
+
+def extract_year(title):
+    match = YEAR_RE.search(title)
+    return int(match.group(1)) if match else None
+
+
+def download_image(url, item_id):
+    os.makedirs(ADS_IMAGE_DIR, exist_ok=True)
+    path = os.path.join(ADS_IMAGE_DIR, f"ebay_{item_id.replace('|', '_')}.jpg")
+    if os.path.exists(path):
+        return path
+    r = requests.get(url, timeout=30)
+    r.raise_for_status()
+    with open(path, "wb") as f:
+        f.write(r.content)
+    return path
+
+
+def existing_ids(cur, item_ids):
+    cur.execute("SELECT source_id FROM ads WHERE source = 'ebay' AND source_id = ANY(%s)", (item_ids,))
+    return {row[0] for row in cur.fetchall()}
+
+
+def scrape_query(query):
+    conn = get_conn()
+    cur = conn.cursor()
+    offset, loaded = 0, 0
+    while offset < MAX_OFFSET:
+        page = search(query, offset)
+        items = [i for i in page.get("itemSummaries", []) if i.get("image")]
+        if not items:
+            break
+
+        seen = existing_ids(cur, [i["itemId"] for i in items])
+        for item in items:
+            if item["itemId"] in seen:
+                continue
+            try:
+                image_path = download_image(full_size_image(item["image"]["imageUrl"]), item["itemId"])
+            except requests.RequestException as e:
+                print(f"Image failed for {item['itemId']}: {e}")
+                continue
+            cur.execute("""
+                INSERT INTO ads (source, source_id, title, source_url, year, image_path)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT DO NOTHING
+            """, ("ebay", item["itemId"], item["title"], item.get("itemWebUrl"),
+                  extract_year(item["title"]), image_path))
+            loaded += 1
+        conn.commit()
+
+        if "next" not in page:
+            break
+        offset += PAGE_SIZE
+    cur.close()
+    release_conn(conn)
+    print(f"Loaded {loaded} new ads for '{query}'")
+
+
+def run():
+    for query in QUERIES:
+        scrape_query(query)
+
+
+if __name__ == "__main__":
+    run()

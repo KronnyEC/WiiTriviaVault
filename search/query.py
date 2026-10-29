@@ -27,7 +27,7 @@ DB_SOURCES = [
     ("lyrics",           "coalesce(song,'') || ' ' || coalesce(artist,'') || ' ' || coalesce(lyrics,'')"),
     ("scripts",          "coalesce(title,'') || ' ' || coalesce(content,'')"),
     ("snl_skits",        "coalesce(skit_title,'') || ' ' || coalesce(description,'')"),
-    ("ads",              "coalesce(ocr_text,'') || ' ' || coalesce(brand,'')"),
+    ("ads",              "coalesce(title,'') || ' ' || coalesce(ocr_text,'') || ' ' || coalesce(brand,'')"),
     ("trivia_questions", "coalesce(question,'') || ' ' || coalesce(answer,'')"),
 ]
 

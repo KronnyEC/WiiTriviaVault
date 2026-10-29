@@ -4,3 +4,5 @@ beautifulsoup4
 wikipedia-api
 lyricsgenius
 billboard.py
+pytesseract
+Pillow

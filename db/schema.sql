@@ -108,6 +108,12 @@ CREATE TABLE IF NOT EXISTS ads (
     keywords    TEXT[]
 );
 
+-- Ad provenance (ALTER so existing databases pick these up on re-run)
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_id  TEXT;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS title      TEXT;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_url TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ads_source_id ON ads (source, source_id);
+
 -- Trivia Questions Archive
 CREATE TABLE IF NOT EXISTS trivia_questions (
     id          SERIAL PRIMARY KEY,
@@ -125,5 +131,6 @@ CREATE INDEX IF NOT EXISTS idx_billboard_search     ON billboard_charts USING gi
 CREATE INDEX IF NOT EXISTS idx_lyrics_search        ON lyrics        USING gin(to_tsvector('english', coalesce(song, '') || ' ' || coalesce(artist, '') || ' ' || coalesce(lyrics, '')));
 CREATE INDEX IF NOT EXISTS idx_scripts_search       ON scripts       USING gin(to_tsvector('english', coalesce(title, '') || ' ' || coalesce(content, '')));
 CREATE INDEX IF NOT EXISTS idx_snl_search           ON snl_skits     USING gin(to_tsvector('english', coalesce(skit_title, '') || ' ' || coalesce(description, '')));
-CREATE INDEX IF NOT EXISTS idx_ads_search           ON ads           USING gin(to_tsvector('english', coalesce(ocr_text, '') || ' ' || coalesce(brand, '')));
+DROP INDEX IF EXISTS idx_ads_search;
+CREATE INDEX IF NOT EXISTS idx_ads_search_v2        ON ads           USING gin(to_tsvector('english', coalesce(title, '') || ' ' || coalesce(ocr_text, '') || ' ' || coalesce(brand, '')));
 CREATE INDEX IF NOT EXISTS idx_trivia_search        ON trivia_questions USING gin(to_tsvector('english', coalesce(question, '') || ' ' || coalesce(answer, '')));
