@@ -28,7 +28,12 @@ DB_SOURCES = [
     ("scripts",          "coalesce(title,'') || ' ' || coalesce(content,'')"),
     ("snl_skits",        "coalesce(skit_title,'') || ' ' || coalesce(description,'')"),
     ("ads",              "coalesce(title,'') || ' ' || coalesce(ocr_text,'') || ' ' || coalesce(brand,'')"),
-    ("trivia_questions", "coalesce(question,'') || ' ' || coalesce(answer,'')"),
+    ("subtitles",        "coalesce(content,'')"),
+    ("wikiquotes",       "coalesce(page_title,'') || ' ' || coalesce(quote,'') || ' ' || coalesce(context,'')"),
+    ("discogs_releases", "coalesce(title,'') || ' ' || coalesce(artists,'') || ' ' || coalesce(labels,'') || ' ' || coalesce(notes,'')"),
+    ("discogs_tracks",   "coalesce(title,'') || ' ' || coalesce(artists,'')"),
+    ("discogs_credits",  "coalesce(name,'') || ' ' || coalesce(role,'')"),
+    ("trivia_questions","coalesce(question,'') || ' ' || coalesce(answer,'')"),
 ]
 
 

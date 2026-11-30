@@ -10,5 +10,8 @@ DB_PASSWORD = os.getenv("TV_DB_PASSWORD", "your_password")
 EBAY_CLIENT_ID     = os.getenv("TV_EBAY_CLIENT_ID", "")
 EBAY_CLIENT_SECRET = os.getenv("TV_EBAY_CLIENT_SECRET", "")
 
+# Where bulk dumps are downloaded — needs ~50 GB free for Discogs + OpenSubtitles
+DATA_DIR = os.getenv("TV_DATA_DIR", "data")
+
 # Where downloaded ad images are stored (point at a TrueNAS share for the full run)
 ADS_IMAGE_DIR = os.getenv("TV_ADS_IMAGE_DIR", "data/ads")

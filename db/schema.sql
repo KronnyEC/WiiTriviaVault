@@ -114,6 +114,65 @@ ALTER TABLE ads ADD COLUMN IF NOT EXISTS title      TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_url TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ads_source_id ON ads (source, source_id);
 
+-- Subtitles (OPUS OpenSubtitles corpus) — one subtitle file per movie/episode
+CREATE TABLE IF NOT EXISTS subtitles (
+    imdb_id         TEXT PRIMARY KEY,   -- joins imdb_titles.tconst
+    series_imdb_id  TEXT,               -- set for TV episodes
+    season          INT,
+    episode         INT,
+    year            INT,
+    genres          TEXT,
+    country         TEXT,
+    content         TEXT,
+    source_file     TEXT
+);
+
+-- Wikiquote — one row per quote or dialogue exchange
+CREATE TABLE IF NOT EXISTS wikiquotes (
+    id          SERIAL PRIMARY KEY,
+    page_title  TEXT,
+    section     TEXT,
+    quote       TEXT,
+    context     TEXT,       -- attribution / source lines under the quote
+    speakers    TEXT[],
+    categories  TEXT[]
+);
+CREATE INDEX IF NOT EXISTS idx_wikiquotes_page ON wikiquotes (page_title);
+
+-- Discogs (monthly CC0 dumps)
+CREATE TABLE IF NOT EXISTS discogs_releases (
+    release_id  INT PRIMARY KEY,
+    master_id   INT,
+    title       TEXT,
+    artists     TEXT,
+    year        INT,
+    released    TEXT,
+    country     TEXT,
+    genres      TEXT,
+    styles      TEXT,
+    labels      TEXT,       -- "Label CATNO; Label CATNO"
+    formats     TEXT,
+    notes       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS discogs_tracks (
+    release_id  INT,
+    seq         INT,
+    position    TEXT,
+    title       TEXT,
+    duration    TEXT,
+    artists     TEXT,       -- only set when it differs from the release artist
+    PRIMARY KEY (release_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS discogs_credits (
+    release_id      INT,
+    name            TEXT,
+    role            TEXT,   -- e.g. "Producer", "Saxophone", "Recorded At"
+    track_position  TEXT    -- NULL when the credit covers the whole release
+);
+CREATE INDEX IF NOT EXISTS idx_discogs_credits_release ON discogs_credits (release_id);
+
 -- Trivia Questions Archive
 CREATE TABLE IF NOT EXISTS trivia_questions (
     id          SERIAL PRIMARY KEY,
@@ -133,4 +192,9 @@ CREATE INDEX IF NOT EXISTS idx_scripts_search       ON scripts       USING gin(t
 CREATE INDEX IF NOT EXISTS idx_snl_search           ON snl_skits     USING gin(to_tsvector('english', coalesce(skit_title, '') || ' ' || coalesce(description, '')));
 DROP INDEX IF EXISTS idx_ads_search;
 CREATE INDEX IF NOT EXISTS idx_ads_search_v2        ON ads           USING gin(to_tsvector('english', coalesce(title, '') || ' ' || coalesce(ocr_text, '') || ' ' || coalesce(brand, '')));
-CREATE INDEX IF NOT EXISTS idx_trivia_search        ON trivia_questions USING gin(to_tsvector('english', coalesce(question, '') || ' ' || coalesce(answer, '')));
+CREATE INDEX IF NOT EXISTS idx_subtitles_search     ON subtitles     USING gin(to_tsvector('english', coalesce(content, '')));
+CREATE INDEX IF NOT EXISTS idx_wikiquotes_search    ON wikiquotes    USING gin(to_tsvector('english', coalesce(page_title, '') || ' ' || coalesce(quote, '') || ' ' || coalesce(context, '')));
+CREATE INDEX IF NOT EXISTS idx_discogs_releases_search ON discogs_releases USING gin(to_tsvector('english', coalesce(title, '') || ' ' || coalesce(artists, '') || ' ' || coalesce(labels, '') || ' ' || coalesce(notes, '')));
+CREATE INDEX IF NOT EXISTS idx_discogs_tracks_search ON discogs_tracks USING gin(to_tsvector('english', coalesce(title, '') || ' ' || coalesce(artists, '')));
+CREATE INDEX IF NOT EXISTS idx_discogs_credits_search ON discogs_credits USING gin(to_tsvector('english', coalesce(name, '') || ' ' || coalesce(role, '')));
+CREATE INDEX IF NOT EXISTS idx_trivia_search       ON trivia_questions USING gin(to_tsvector('english', coalesce(question, '') || ' ' || coalesce(answer, '')));

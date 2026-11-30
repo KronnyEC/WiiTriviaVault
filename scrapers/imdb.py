@@ -6,6 +6,7 @@ import gzip
 import requests
 import psycopg2
 from db.connection import get_conn, release_conn
+from scrapers.downloads import download
 
 IMDB_DUMPS = {
     "title.basics":     "https://datasets.imdbws.com/title.basics.tsv.gz",
@@ -62,8 +63,9 @@ def load_titles(filepath):
 
 
 def run():
-    # TODO: call download_dump() for each file, then load_titles(), etc.
-    pass
+    # TODO: loaders for ratings, people and principals
+    path = download(IMDB_DUMPS["title.basics"], "title.basics.tsv.gz")
+    load_titles(path)
 
 
 if __name__ == "__main__":
