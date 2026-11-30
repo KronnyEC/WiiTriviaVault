@@ -1,5 +1,14 @@
 import os
 
+# Load KEY=value lines from a local, gitignored .env (real environment variables win)
+_env = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+if os.path.exists(_env):
+    with open(_env) as f:
+        for line in f:
+            key, sep, value = line.strip().partition("=")
+            if sep and key and not key.startswith("#"):
+                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
 DB_HOST     = os.getenv("TV_DB_HOST", "your_truenas_ip")
 DB_PORT     = int(os.getenv("TV_DB_PORT", 5432))
 DB_NAME     = os.getenv("TV_DB_NAME", "wii_trivia_vault")

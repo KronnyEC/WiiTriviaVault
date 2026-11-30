@@ -46,7 +46,7 @@ def clean(text):
 
 def parse_page(wikitext):
     """Returns (quotes, categories); each quote is a dict of section, quote, context, speakers."""
-    categories = [c.strip() for c in CATEGORY_RE.findall(wikitext)]
+    categories = [c.replace("\u200e", "").strip() for c in CATEGORY_RE.findall(wikitext)]  # drop stray LTR marks
     quotes = []
     section = None       # nothing before the first heading is a quote (intro, nav boxes)
     current = None       # standalone quote collecting ** context lines
