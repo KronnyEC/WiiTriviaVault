@@ -6,10 +6,13 @@ Movie Frame OCR,Pull out every frame of a movie and run OCR for text matching,Im
 Music Question Matching,Download every top 100 song and match against trivia questions,Music,High,Not Started,,Large,None,,~1500 points if all matched
 AmoebaSearch Improvements,Improve existing AmoebaSearch tool,Search & Archives,High,In Progress,,Medium,None,,Tag more albums; improve search; add dates
 Comic Covers,Scrape comic cover images,Image & OCR,Medium,Not Started,,Medium,None,,Source: https://www.coverbrowser.com/
-eBay Vintage Print Ads,Download eBay vintage print ad posts and run OCR,Image & OCR,Medium,Not Started,,Large,None,,Make text searchable
+eBay Vintage Print Ads,Download eBay vintage print ad posts and run OCR,Image & OCR,High,In Progress,,Large,None,2026-11-30,"Browse API scraper + OCR built; next: local sample run, then full run to TrueNAS"
 Vintage Ad Browser,Scrape site and run OCR on ads,Image & OCR,Medium,Not Started,,Medium,None,,Source: https://www.vintageadbrowser.com/
 Super Bowl Ads Spreadsheet,Build searchable spreadsheet of all Super Bowl ads,Video & Broadcast,High,Not Started,,Medium,None,,
 Major Sporting Events,Download and archive all major sporting events,Sports & Stats,Medium,Not Started,,Large,None,,
 Live Song Detection,Background Shazam during contest to auto-identify every song played,Music,High,Not Started,,Medium,None,,Log songs to look for patterns
 SNL Catalogue,Catalogue of SNL skits with title/actors/date/keyword-searchable descriptions,Search & Archives,Medium,Not Started,,Large,None,,
 Scripts Archive,Download all scripts and make them searchable,Search & Archives,Medium,Not Started,,Large,None,,
+Discogs Credits,"Load Discogs CC0 dump: releases, tracklists, producer/session credits",Music,Medium,In Progress,,Large,None,2026-11-30,Loader written; not yet run (~10.5 GB dump)
+Subtitles Archive,"Load OpenSubtitles corpus (~445k movies/episodes), keyed by IMDb id",Search & Archives,Medium,In Progress,,Large,IMDb titles,2026-11-30,Loader written; not yet run (~36 GB); load IMDb titles first
+Wikiquote Quotes,Load English Wikiquote dump: quotes and dialogue exchanges,Search & Archives,Medium,In Progress,,Small,None,2026-11-30,Loader written; not yet run (~220 MB)

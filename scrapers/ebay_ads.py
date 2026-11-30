@@ -4,14 +4,20 @@
 #
 # Listings disappear once they end, so images are downloaded immediately rather than
 # hot-linked. OCR is a separate pass: python -m ocr.images
+#
+# Full run (writes to Postgres):   python -m scrapers.ebay_ads
+# Local sample (no database):      python -m scrapers.ebay_ads --sample 20
+#   -> N listings per decade query into DATA_DIR/ads_sample/ (images + manifest.jsonl),
+#      plus a per-query listing count and storage estimate for sizing the full run.
 
+import argparse
 import base64
+import json
 import os
 import re
 import time
 import requests
-from config import EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ADS_IMAGE_DIR
-from db.connection import get_conn, release_conn
+from config import EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ADS_IMAGE_DIR, DATA_DIR
 
 TOKEN_URL  = "https://api.ebay.com/identity/v1/oauth2/token"
 SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
@@ -20,6 +26,8 @@ MAX_OFFSET = 10000    # API caps offset + limit at 10,000 per query
 
 # One query per decade keeps each under the 10k result cap
 QUERIES = [f"{decade}s print ad" for decade in range(1900, 2000, 10)]
+
+SAMPLE_DIR = os.path.join(DATA_DIR, "ads_sample")
 
 YEAR_RE = re.compile(r"\b(18[5-9]\d|19\d\d|200\d)\b")
 
@@ -49,11 +57,11 @@ def get_token():
     return _token
 
 
-def search(query, offset=0):
+def search(query, offset=0, limit=PAGE_SIZE):
     r = requests.get(SEARCH_URL, headers={
         "Authorization": f"Bearer {get_token()}",
         "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
-    }, params={"q": query, "limit": PAGE_SIZE, "offset": offset})
+    }, params={"q": query, "limit": limit, "offset": offset})
     r.raise_for_status()
     return r.json()
 
@@ -68,9 +76,9 @@ def extract_year(title):
     return int(match.group(1)) if match else None
 
 
-def download_image(url, item_id):
-    os.makedirs(ADS_IMAGE_DIR, exist_ok=True)
-    path = os.path.join(ADS_IMAGE_DIR, f"ebay_{item_id.replace('|', '_')}.jpg")
+def download_image(url, item_id, dest_dir=ADS_IMAGE_DIR):
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, f"ebay_{item_id.replace('|', '_')}.jpg")
     if os.path.exists(path):
         return path
     r = requests.get(url, timeout=30)
@@ -86,6 +94,7 @@ def existing_ids(cur, item_ids):
 
 
 def scrape_query(query):
+    from db.connection import get_conn, release_conn  # imported here so --sample works without psycopg2/DB
     conn = get_conn()
     cur = conn.cursor()
     offset, loaded = 0, 0
@@ -126,5 +135,53 @@ def run():
         scrape_query(query)
 
 
+def run_sample(per_query):
+    """Download a small sample per query to SAMPLE_DIR with no database, and estimate full-run size."""
+    os.makedirs(SAMPLE_DIR, exist_ok=True)
+    manifest = os.path.join(SAMPLE_DIR, "manifest.jsonl")
+    seen = set()
+    if os.path.exists(manifest):
+        with open(manifest) as f:
+            seen = {json.loads(line)["source_id"] for line in f if line.strip()}
+
+    totals, sizes = {}, []
+    with open(manifest, "a") as out:
+        for query in QUERIES:
+            page = search(query, limit=per_query)
+            totals[query] = page.get("total", 0)
+            new = 0
+            for item in page.get("itemSummaries", []):
+                if not item.get("image") or item["itemId"] in seen:
+                    continue
+                try:
+                    path = download_image(full_size_image(item["image"]["imageUrl"]), item["itemId"], SAMPLE_DIR)
+                except requests.RequestException as e:
+                    print(f"Image failed for {item['itemId']}: {e}")
+                    continue
+                sizes.append(os.path.getsize(path))
+                out.write(json.dumps({
+                    "source": "ebay", "source_id": item["itemId"], "query": query,
+                    "title": item["title"], "source_url": item.get("itemWebUrl"),
+                    "year": extract_year(item["title"]), "image_path": path,
+                }) + "\n")
+                seen.add(item["itemId"])
+                new += 1
+            print(f"{query:<20} {totals[query]:>8,} listings on eBay   {new:>3} new downloaded")
+
+    reachable = sum(min(t, MAX_OFFSET) for t in totals.values())
+    print(f"\nSample: {len(seen)} ads in {SAMPLE_DIR}")
+    if sizes:
+        avg = sum(sizes) / len(sizes)
+        print(f"Avg image {avg / 1e3:.0f} KB -> full run ~{reachable:,} ads (10k cap per query), "
+              f"~{reachable * avg / 1e9:.1f} GB of images")
+
+
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sample", type=int, metavar="N",
+                        help="download N listings per query locally (no database) instead of the full run")
+    args = parser.parse_args()
+    if args.sample:
+        run_sample(args.sample)
+    else:
+        run()
