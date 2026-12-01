@@ -1,7 +1,7 @@
 psycopg2-binary
 requests
 beautifulsoup4
-wikipedia-api
+wikipedia-api<0.8  # 0.8+ needs Python 3.10; macOS ships 3.9
 lyricsgenius
 billboard.py
 pytesseract

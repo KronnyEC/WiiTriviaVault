@@ -7,18 +7,20 @@ from search.wikipedia import search as wiki_search
 
 def search_db(table, ts_column, query, limit=10):
     conn = get_conn()
-    cur = conn.cursor()
-    cur.execute(f"""
-        SELECT *
-        FROM {table}
-        WHERE to_tsvector('english', {ts_column}) @@ plainto_tsquery('english', %s)
-        LIMIT %s
-    """, (query, limit))
-    rows = cur.fetchall()
-    cols = [desc[0] for desc in cur.description]
-    cur.close()
-    release_conn(conn)
-    return [dict(zip(cols, row)) for row in rows]
+    try:
+        with conn.cursor() as cur:
+            cur.execute(f"""
+                SELECT *
+                FROM {table}
+                WHERE to_tsvector('english', {ts_column}) @@ plainto_tsquery('english', %s)
+                LIMIT %s
+            """, (query, limit))
+            rows = cur.fetchall()
+            cols = [desc[0] for desc in cur.description]
+        return [dict(zip(cols, row)) for row in rows]
+    finally:
+        conn.rollback()  # end the read transaction so the pooled connection is clean either way
+        release_conn(conn)
 
 
 DB_SOURCES = [
