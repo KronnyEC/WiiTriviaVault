@@ -6,3 +6,4 @@ lyricsgenius
 billboard.py
 pytesseract
 Pillow
+pyobjc-framework-Vision; sys_platform == "darwin"

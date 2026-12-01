@@ -1,5 +1,8 @@
 # OCR pass for ad images
-# Requires the tesseract binary: brew install tesseract
+#
+# Engines (TV_OCR_ENGINE or --engine):
+#   vision     macOS built-in text recognition (default on a Mac): pip install pyobjc-framework-Vision
+#   tesseract  any OS, e.g. on TrueNAS: needs the tesseract binary
 #
 # Database rows (fills ads.ocr_text):   python -m ocr.images
 # Local eBay sample manifest:           python -m ocr.images --sample
@@ -7,16 +10,49 @@
 import argparse
 import json
 import os
-import pytesseract
-from PIL import Image, ImageOps
+import sys
+
+DEFAULT_ENGINE = os.getenv("TV_OCR_ENGINE", "vision" if sys.platform == "darwin" else "tesseract")
 
 
-def ocr_image(path):
-    image = ImageOps.grayscale(Image.open(path))
-    return pytesseract.image_to_string(image).strip()
+class OCRError(Exception):
+    pass
 
 
-def run(batch_size=100):
+def ocr_tesseract(path):
+    import pytesseract
+    from PIL import Image, ImageOps
+    try:
+        return pytesseract.image_to_string(ImageOps.grayscale(Image.open(path))).strip()
+    except (OSError, pytesseract.TesseractError) as e:
+        raise OCRError(e)
+
+
+def ocr_vision(path):
+    """Apple Vision text recognition (same engine as Live Text), accurate mode."""
+    import objc
+    import Vision
+    from Foundation import NSURL
+    with objc.autorelease_pool():
+        handler = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), None)
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+        request.setUsesLanguageCorrection_(True)
+        ok, error = handler.performRequests_error_([request], None)
+        if not ok:
+            raise OCRError(error)
+        lines = [obs.topCandidates_(1)[0].string() for obs in (request.results() or []) if obs.topCandidates_(1)]
+        return "\n".join(lines)
+
+
+ENGINES = {"vision": ocr_vision, "tesseract": ocr_tesseract}
+
+
+def ocr_image(path, engine=DEFAULT_ENGINE):
+    return ENGINES[engine](path)
+
+
+def run(batch_size=100, engine=DEFAULT_ENGINE):
     from db.connection import get_conn, release_conn  # imported here so --sample works without a DB
     conn = get_conn()
     cur = conn.cursor()
@@ -32,8 +68,8 @@ def run(batch_size=100):
             break
         for ad_id, image_path in rows:
             try:
-                text = ocr_image(image_path)
-            except (OSError, pytesseract.TesseractError) as e:
+                text = ocr_image(image_path, engine)
+            except OCRError as e:
                 print(f"OCR failed for ad {ad_id}: {e}")
                 text = ""  # store empty so the row isn't retried forever
             cur.execute("UPDATE ads SET ocr_text = %s WHERE id = %s", (text, ad_id))
@@ -44,7 +80,7 @@ def run(batch_size=100):
     release_conn(conn)
 
 
-def run_sample():
+def run_sample(engine=DEFAULT_ENGINE, redo=False):
     """Adds ocr_text to each entry of the eBay sample manifest that doesn't have it yet."""
     from scrapers.ebay_ads import SAMPLE_DIR
     manifest = os.path.join(SAMPLE_DIR, "manifest.jsonl")
@@ -52,11 +88,12 @@ def run_sample():
         entries = [json.loads(line) for line in f if line.strip()]
     done = 0
     for entry in entries:
-        if "ocr_text" in entry:
+        if "ocr_text" in entry and not redo:
             continue
         try:
-            entry["ocr_text"] = ocr_image(entry["image_path"])
-        except (OSError, pytesseract.TesseractError) as e:
+            entry["ocr_text"] = ocr_image(entry["image_path"], engine)
+            entry["ocr_engine"] = engine
+        except OCRError as e:
             print(f"OCR failed for {entry['source_id']}: {e}")
             entry["ocr_text"] = ""
         done += 1
@@ -70,7 +107,10 @@ def run_sample():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sample", action="store_true", help="OCR the local eBay sample manifest instead of the DB")
-    if parser.parse_args().sample:
-        run_sample()
+    parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
+    parser.add_argument("--redo", action="store_true", help="with --sample: re-OCR entries that already have text")
+    args = parser.parse_args()
+    if args.sample:
+        run_sample(args.engine, args.redo)
     else:
-        run()
+        run(engine=args.engine)
