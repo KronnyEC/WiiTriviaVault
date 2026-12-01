@@ -26,7 +26,6 @@
 
 import argparse
 import base64
-import fcntl
 import io
 import json
 import os
@@ -36,7 +35,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import requests
-from config import EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ADS_IMAGE_DIR, DATA_DIR
+from config import EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, ADS_IMAGE_DIR, DATA_DIR, ad_image
 
 TOKEN_URL  = "https://api.ebay.com/identity/v1/oauth2/token"
 SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
@@ -174,10 +173,12 @@ def download_image(url, item_id, dest_dir=ADS_IMAGE_DIR):
     return download_file(url, os.path.join(dest_dir, f"ebay_{item_id.replace('|', '_')}.jpg"))
 
 
-def ad_image_path(item):
-    """Spread images over 1,000 folders so no single folder holds millions of files."""
+def ad_image_rel(item):
+    """Image path relative to ADS_IMAGE_DIR, which is what the database stores, so the Mac
+    (/Volumes/...) and Windows (\\\\server\\share\\...) can each resolve it with config.ad_image.
+    Spread over 1,000 folders so no single folder holds millions of files."""
     legacy = item.get("legacyItemId") or item["itemId"].split("|")[1]
-    return os.path.join(ADS_IMAGE_DIR, "ebay", legacy[-3:], f"{legacy}.jpg")
+    return f"ebay/{legacy[-3:]}/{legacy}.jpg"
 
 
 def dhash(image, size=16):
@@ -290,8 +291,10 @@ def process_items(conn, items, sellers, stats):
             sellers.add(seller, h, item)
 
     def fetch(item):
+        rel = ad_image_rel(item)
         try:
-            return download_file(full_size_image(item["image"]["imageUrl"]), ad_image_path(item))
+            download_file(full_size_image(item["image"]["imageUrl"]), ad_image(rel))
+            return rel
         except (requests.RequestException, OSError):
             return None
 
@@ -382,15 +385,14 @@ def image_dir_ready():
 def crawl(start=None, end=None):
     from db.connection import get_conn, release_conn  # imported here so --sample works without psycopg2/DB
     image_dir_ready()
-    os.makedirs(DATA_DIR, exist_ok=True)
-    lock = open(os.path.join(DATA_DIR, "ebay_crawl.lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Another eBay crawl is already running")
-
     conn = get_conn()
     cur = conn.cursor()
+    # Database-wide lock, held for this connection's lifetime: only one crawl runs at a time
+    # across every machine (Mac, Windows) that shares the database
+    cur.execute("SELECT pg_try_advisory_lock(hashtext('ebay_crawl'))")
+    if not cur.fetchone()[0]:
+        release_conn(conn)
+        raise SystemExit("Another eBay crawl is already running (on this or another machine)")
     now = datetime.now(timezone.utc).replace(microsecond=0)
     windows = [(start, end)] if start else list(plan(cur, now))
     print(f"{len(windows)} window(s) to crawl, newest first")
@@ -408,6 +410,9 @@ def crawl(start=None, end=None):
     except QuotaExceeded:
         print("eBay API daily call limit reached; progress is saved and the next run continues.")
     finally:
+        conn.rollback()  # clear any failed transaction; the session-level lock survives it
+        cur.execute("SELECT pg_advisory_unlock(hashtext('ebay_crawl'))")
+        conn.commit()
         cur.close()
         release_conn(conn)
     print(f"Done: {dict(stats)}")

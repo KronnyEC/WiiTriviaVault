@@ -25,3 +25,9 @@ DATA_DIR = os.getenv("TV_DATA_DIR", "data")
 
 # Where downloaded ad images are stored (point at a TrueNAS share for the full run)
 ADS_IMAGE_DIR = os.getenv("TV_ADS_IMAGE_DIR", "data/ads")
+
+
+def ad_image(path):
+    """Full path of an ad image. The database stores paths relative to ADS_IMAGE_DIR
+    ("ebay/784/198833352784.jpg") so each machine resolves them against its own mount."""
+    return path if os.path.isabs(path) else os.path.join(ADS_IMAGE_DIR, *path.split("/"))

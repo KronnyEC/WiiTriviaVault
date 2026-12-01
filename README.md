@@ -58,6 +58,30 @@ started since the last run (the first run is the multi-day backfill of every act
 them. Duplicate listings and same-seller relists are skipped. Set `TV_ADS_IMAGE_DIR` to the mounted
 TrueNAS share first. Log: `data/logs/ebay-daily.log`. Remove with `deploy/install_ebay_daily.sh remove`.
 
+### Windows PC with a GPU (OCR)
+OCR can run on Windows with `--engine rapidocr` (PaddleOCR models on ONNX Runtime). With
+`TV_OCR_DEVICE=dml` it uses the GPU through DirectML: any modern NVIDIA/AMD/Intel card, no CUDA install.
+Image paths in the database are relative to `TV_ADS_IMAGE_DIR`, and OCR workers claim ads with row
+locks, so Windows and the Mac can work through the same backlog at once.
+
+1. Install [Python 3.12](https://www.python.org/downloads/windows/) (tick "Add python.exe to PATH") and [Git](https://git-scm.com/download/win).
+2. In File Explorer open `\\192.168.4.85\wii_trivia_vault`, sign in as the TrueNAS user and tick "Remember my credentials".
+3. In PowerShell:
+   ```
+   git clone https://github.com/KronnyEC/WiiTriviaVault.git
+   cd WiiTriviaVault
+   git checkout windows-gpu-ocr
+   py -3.12 -m venv .venv
+   .venv\Scripts\pip install -r requirements.txt -r requirements-rapidocr.txt
+   ```
+4. Benchmark against the Mac's results on the 200 sample ads (speed + quality):
+   ```
+   .venv\Scripts\python -m ocr.benchmark --device dml --sample-dir \\192.168.4.85\wii_trivia_vault\ads_sample
+   ```
+5. To OCR the real backlog, create `.env` with the database settings plus
+   `TV_ADS_IMAGE_DIR=\\192.168.4.85\wii_trivia_vault\ads`, `TV_OCR_ENGINE=rapidocr`, `TV_OCR_DEVICE=dml`, then
+   `.venv\Scripts\python -m ocr.images --workers 2`.
+
 ### 6. Search
 ```python
 from search.query import search_all

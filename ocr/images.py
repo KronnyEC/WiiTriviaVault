@@ -2,7 +2,10 @@
 #
 # Engines (TV_OCR_ENGINE or --engine):
 #   vision     macOS built-in text recognition (default on a Mac): pip install pyobjc-framework-Vision
-#   tesseract  any OS, e.g. on TrueNAS: needs the tesseract binary
+#   rapidocr   PaddleOCR models via ONNX Runtime, any OS (default elsewhere). TV_OCR_DEVICE picks the
+#              processor: cpu, dml (Windows DirectML, any modern GPU, no CUDA install) or cuda.
+#              pip install -r requirements-rapidocr.txt
+#   tesseract  any OS: needs the tesseract binary
 #
 # Database rows (fills ads.ocr_text):   python -m ocr.images
 # Local eBay sample manifest:           python -m ocr.images --sample
@@ -12,7 +15,8 @@ import json
 import os
 import sys
 
-DEFAULT_ENGINE = os.getenv("TV_OCR_ENGINE", "vision" if sys.platform == "darwin" else "tesseract")
+DEFAULT_ENGINE = os.getenv("TV_OCR_ENGINE", "vision" if sys.platform == "darwin" else "rapidocr")
+OCR_DEVICE = os.getenv("TV_OCR_DEVICE", "cpu")
 
 
 class OCRError(Exception):
@@ -53,7 +57,36 @@ def ocr_vision(path):
         return "\n\n".join("\n".join(block) for block in reading_order(lines))
 
 
-# Layout ordering for Vision lines (recursive XY-cut). Vision returns lines roughly top to bottom
+_rapidocr = None
+
+
+def ocr_rapidocr(path):
+    """RapidOCR (PaddleOCR detection + recognition models on ONNX Runtime). The engine loads once
+    per process; TV_OCR_DEVICE=dml or cuda runs it on the GPU."""
+    global _rapidocr
+    from PIL import Image
+    if _rapidocr is None:
+        from rapidocr import RapidOCR
+        params = {"Global.log_level": "warning"}
+        if OCR_DEVICE in ("dml", "cuda"):
+            params[f"EngineConfig.onnxruntime.use_{OCR_DEVICE}"] = True
+        _rapidocr = RapidOCR(params=params)
+    try:
+        with Image.open(path) as im:
+            width, height = im.size
+        result = _rapidocr(path)
+    except Exception as e:  # unreadable or corrupt image
+        raise OCRError(e)
+    if result.boxes is None or result.txts is None:
+        return ""
+    lines = []
+    for box, text in zip(result.boxes, result.txts):  # box: 4 corner points in pixels
+        xs, ys = [p[0] for p in box], [p[1] for p in box]
+        lines.append((min(xs) / width, max(xs) / width, min(ys) / height, max(ys) / height, text))
+    return "\n\n".join("\n".join(block) for block in reading_order(lines))
+
+
+# Layout ordering for OCR lines (recursive XY-cut). Engines return lines roughly top to bottom
 # across the whole page, which interleaves side-by-side columns line by line.
 COLUMN_GAP = 0.01  # empty vertical strip, as a fraction of image width, that separates columns
 BLOCK_GAP  = 0.8   # empty horizontal band, in median line heights, that separates blocks
@@ -92,7 +125,7 @@ def reading_order(lines):
     return cut(lines)
 
 
-ENGINES = {"vision": ocr_vision, "tesseract": ocr_tesseract}
+ENGINES = {"vision": ocr_vision, "rapidocr": ocr_rapidocr, "tesseract": ocr_tesseract}
 
 
 def ocr_image(path, engine=DEFAULT_ENGINE):
@@ -101,7 +134,9 @@ def ocr_image(path, engine=DEFAULT_ENGINE):
 
 def _ocr_job(job):
     """(ad id, text); text is None when the image file is missing, e.g. the share isn't mounted."""
+    from config import ad_image
     ad_id, path, engine = job
+    path = ad_image(path)
     if not os.path.exists(path):
         return ad_id, None
     try:
@@ -121,14 +156,18 @@ def run(batch_size=100, engine=DEFAULT_ENGINE, workers=1):
     done, missing = 0, []
     try:
         while True:
+            # SKIP LOCKED: rows another machine is OCRing right now (locked until its commit) are
+            # passed over, so the Mac and Windows can share the backlog without doing an ad twice
             cur.execute("""
                 SELECT id, image_path FROM ads
                 WHERE ocr_text IS NULL AND image_path IS NOT NULL AND id <> ALL(%s)
                 ORDER BY id
                 LIMIT %s
+                FOR UPDATE SKIP LOCKED
             """, (missing, batch_size))
             jobs = [(ad_id, path, engine) for ad_id, path in cur.fetchall()]
             if not jobs:
+                conn.rollback()
                 break
             for ad_id, text in (pool.map(_ocr_job, jobs) if pool else map(_ocr_job, jobs)):
                 if text is None:

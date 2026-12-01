@@ -1,0 +1,6 @@
+# RapidOCR engine (ocr/images.py --engine rapidocr), on top of requirements.txt
+rapidocr>=3.10
+omegaconf>=2.3                         # older versions break rapidocr's config loading
+# Pick ONE ONNX Runtime (they conflict):
+onnxruntime-directml; sys_platform == "win32"   # Windows: GPU via DirectML (TV_OCR_DEVICE=dml)
+onnxruntime; sys_platform != "win32"            # Mac/Linux: CPU

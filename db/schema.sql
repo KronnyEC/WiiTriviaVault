@@ -133,6 +133,11 @@ CREATE TABLE IF NOT EXISTS ebay_listings (
 );
 CREATE INDEX IF NOT EXISTS idx_ebay_listings_ad ON ebay_listings (ad_id);
 
+-- Ad image paths are relative to TV_ADS_IMAGE_DIR so the Mac and Windows can share one database.
+-- Converts absolute paths written by earlier versions (".../ads/ebay/784/123.jpg" -> "ebay/784/123.jpg").
+UPDATE ads SET image_path = substring(image_path from '/ads/(ebay/.*)$')
+WHERE source = 'ebay' AND image_path ~ '^/.*/ads/ebay/';
+
 -- Listing-start-date ranges already crawled; the next crawl fills the gaps
 CREATE TABLE IF NOT EXISTS ebay_crawl_windows (
     start_at    TIMESTAMPTZ,
