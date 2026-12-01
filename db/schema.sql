@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS snl_skits (
     season      INT,
     episode     INT,
     skit_title  TEXT,
-    cast        TEXT[],
+    cast_members TEXT[],  -- "cast" is a reserved word in Postgres
     host        TEXT,
     description TEXT,
     keywords    TEXT[]
@@ -114,6 +114,33 @@ ALTER TABLE ads ADD COLUMN IF NOT EXISTS title      TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_url TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS decade     INT;    -- 1920 = the 1920s; set even when the exact year is unknown
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ads_source_id ON ads (source, source_id);
+
+-- eBay ad collection (scrapers/ebay_ads.py): duplicate detection and crawl progress
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS seller     TEXT;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS image_hash BYTEA;        -- 256-bit dHash of the eBay thumbnail
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS listed_at  TIMESTAMPTZ;  -- when the first listing of this ad started
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS added_at   TIMESTAMPTZ DEFAULT now();
+CREATE INDEX IF NOT EXISTS idx_ads_seller ON ads (seller) WHERE source = 'ebay';
+
+-- Every eBay listing seen, pointing at the ad it shows (relists share an ad)
+CREATE TABLE IF NOT EXISTS ebay_listings (
+    item_id     TEXT PRIMARY KEY,
+    ad_id       INT REFERENCES ads (id),
+    seller      TEXT,
+    title       TEXT,
+    listed_at   TIMESTAMPTZ,
+    seen_at     TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ebay_listings_ad ON ebay_listings (ad_id);
+
+-- Listing-start-date ranges already crawled; the next crawl fills the gaps
+CREATE TABLE IF NOT EXISTS ebay_crawl_windows (
+    start_at    TIMESTAMPTZ,
+    end_at      TIMESTAMPTZ,
+    listings    INT,
+    crawled_at  TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (start_at, end_at)
+);
 
 -- Subtitles (OPUS OpenSubtitles corpus) — one subtitle file per movie/episode
 CREATE TABLE IF NOT EXISTS subtitles (

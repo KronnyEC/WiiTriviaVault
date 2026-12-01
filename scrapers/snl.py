@@ -22,7 +22,7 @@ def save_skits(skits):
     cur = conn.cursor()
     for skit in skits:
         cur.execute("""
-            INSERT INTO snl_skits (air_date, season, episode, skit_title, cast, host, description, keywords)
+            INSERT INTO snl_skits (air_date, season, episode, skit_title, cast_members, host, description, keywords)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT DO NOTHING
         """, (skit["air_date"], skit["season"], skit["episode"],

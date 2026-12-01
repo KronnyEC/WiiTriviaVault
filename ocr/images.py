@@ -99,32 +99,53 @@ def ocr_image(path, engine=DEFAULT_ENGINE):
     return ENGINES[engine](path)
 
 
-def run(batch_size=100, engine=DEFAULT_ENGINE):
+def _ocr_job(job):
+    """(ad id, text); text is None when the image file is missing, e.g. the share isn't mounted."""
+    ad_id, path, engine = job
+    if not os.path.exists(path):
+        return ad_id, None
+    try:
+        return ad_id, ocr_image(path, engine)
+    except OCRError as e:
+        print(f"OCR failed for ad {ad_id}: {e}")
+        return ad_id, ""  # store empty so a broken image isn't retried forever
+
+
+def run(batch_size=100, engine=DEFAULT_ENGINE, workers=1):
+    """OCR every ad that has an image but no text yet. Returns the number of ads done."""
+    import multiprocessing
     from db.connection import get_conn, release_conn  # imported here so --sample works without a DB
     conn = get_conn()
     cur = conn.cursor()
-    done = 0
-    while True:
-        cur.execute("""
-            SELECT id, image_path FROM ads
-            WHERE ocr_text IS NULL AND image_path IS NOT NULL
-            LIMIT %s
-        """, (batch_size,))
-        rows = cur.fetchall()
-        if not rows:
-            break
-        for ad_id, image_path in rows:
-            try:
-                text = ocr_image(image_path, engine)
-            except OCRError as e:
-                print(f"OCR failed for ad {ad_id}: {e}")
-                text = ""  # store empty so the row isn't retried forever
-            cur.execute("UPDATE ads SET ocr_text = %s WHERE id = %s", (text, ad_id))
-        conn.commit()
-        done += len(rows)
-        print(f"OCR'd {done} ads")
-    cur.close()
-    release_conn(conn)
+    pool = multiprocessing.get_context("spawn").Pool(workers) if workers > 1 else None
+    done, missing = 0, []
+    try:
+        while True:
+            cur.execute("""
+                SELECT id, image_path FROM ads
+                WHERE ocr_text IS NULL AND image_path IS NOT NULL AND id <> ALL(%s)
+                ORDER BY id
+                LIMIT %s
+            """, (missing, batch_size))
+            jobs = [(ad_id, path, engine) for ad_id, path in cur.fetchall()]
+            if not jobs:
+                break
+            for ad_id, text in (pool.map(_ocr_job, jobs) if pool else map(_ocr_job, jobs)):
+                if text is None:
+                    missing.append(ad_id)  # left for a later run rather than stored as empty
+                    continue
+                cur.execute("UPDATE ads SET ocr_text = %s WHERE id = %s", (text, ad_id))
+                done += 1
+            conn.commit()
+            print(f"OCR'd {done} ads", flush=True)
+    finally:
+        if pool:
+            pool.close()
+        cur.close()
+        release_conn(conn)
+    if missing:
+        print(f"{len(missing)} image files not found (is the TrueNAS share mounted?); left for the next run")
+    return done
 
 
 def run_sample(engine=DEFAULT_ENGINE, redo=False):
@@ -156,8 +177,9 @@ if __name__ == "__main__":
     parser.add_argument("--sample", action="store_true", help="OCR the local eBay sample manifest instead of the DB")
     parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
     parser.add_argument("--redo", action="store_true", help="with --sample: re-OCR entries that already have text")
+    parser.add_argument("--workers", type=int, default=1, help="parallel OCR processes (database mode)")
     args = parser.parse_args()
     if args.sample:
         run_sample(args.engine, args.redo)
     else:
-        run(engine=args.engine)
+        run(engine=args.engine, workers=args.workers)
