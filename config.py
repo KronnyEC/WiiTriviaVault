@@ -6,8 +6,9 @@ if os.path.exists(_env):
     with open(_env) as f:
         for line in f:
             key, sep, value = line.strip().partition("=")
-            if sep and key and not key.startswith("#"):
-                os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+            value = value.strip().strip("\"'")
+            if sep and key and value and not key.startswith("#"):  # blank values fall back to defaults
+                os.environ.setdefault(key.strip(), value)
 
 DB_HOST     = os.getenv("TV_DB_HOST", "your_truenas_ip")
 DB_PORT     = int(os.getenv("TV_DB_PORT", 5432))
