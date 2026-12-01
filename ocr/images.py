@@ -41,8 +41,55 @@ def ocr_vision(path):
         ok, error = handler.performRequests_error_([request], None)
         if not ok:
             raise OCRError(error)
-        lines = [obs.topCandidates_(1)[0].string() for obs in (request.results() or []) if obs.topCandidates_(1)]
-        return "\n".join(lines)
+        lines = []
+        for obs in request.results() or []:
+            candidates = obs.topCandidates_(1)
+            if not candidates:
+                continue
+            box = obs.boundingBox()  # normalized 0-1, origin at bottom-left
+            top = 1 - (box.origin.y + box.size.height)
+            lines.append((box.origin.x, box.origin.x + box.size.width, top, top + box.size.height,
+                          candidates[0].string()))
+        return "\n\n".join("\n".join(block) for block in reading_order(lines))
+
+
+# Layout ordering for Vision lines (recursive XY-cut). Vision returns lines roughly top to bottom
+# across the whole page, which interleaves side-by-side columns line by line.
+COLUMN_GAP = 0.01  # empty vertical strip, as a fraction of image width, that separates columns
+BLOCK_GAP  = 0.8   # empty horizontal band, in median line heights, that separates blocks
+
+
+def _split(lines, span, min_gap):
+    """Group lines wherever no line covers a gap of at least min_gap along one axis."""
+    lines = sorted(lines, key=lambda l: span(l)[0])
+    groups, reach = [[lines[0]]], span(lines[0])[1]
+    for line in lines[1:]:
+        start, end = span(line)
+        if start - reach >= min_gap:
+            groups.append([line])
+        else:
+            groups[-1].append(line)
+        reach = max(reach, end)
+    return groups
+
+
+def reading_order(lines):
+    """lines: (x0, x1, top, bottom, text) in top-down normalized coordinates.
+    Returns text blocks in reading order: columns left to right, blocks top to bottom."""
+    if not lines:
+        return []
+    line_height = sorted(l[3] - l[2] for l in lines)[len(lines) // 2]
+
+    def cut(group):
+        columns = _split(group, lambda l: (l[0], l[1]), COLUMN_GAP)
+        if len(columns) > 1:
+            return [block for column in columns for block in cut(column)]
+        bands = _split(group, lambda l: (l[2], l[3]), BLOCK_GAP * line_height)
+        if len(bands) > 1:
+            return [block for band in bands for block in cut(band)]
+        return [[l[4] for l in sorted(group, key=lambda l: (l[2], l[0]))]]
+
+    return cut(lines)
 
 
 ENGINES = {"vision": ocr_vision, "tesseract": ocr_tesseract}
