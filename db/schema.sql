@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS ads (
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_id  TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS title      TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS source_url TEXT;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS decade     INT;    -- 1920 = the 1920s; set even when the exact year is unknown
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ads_source_id ON ads (source, source_id);
 
 -- Subtitles (OPUS OpenSubtitles corpus) — one subtitle file per movie/episode

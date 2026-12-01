@@ -29,7 +29,12 @@ QUERIES = [f"{decade}s print ad" for decade in range(1900, 2000, 10)]
 
 SAMPLE_DIR = os.path.join(DATA_DIR, "ads_sample")
 
-YEAR_RE = re.compile(r"\b(18[5-9]\d|19\d\d|200\d)\b")
+# Exact year: 1850-2009, not glued to other digits and not a decade ("1920s", "1920's")
+YEAR_RE = re.compile(r"(?<!\d)(18[5-9]\d|19\d\d|200\d)(?!\d|['’]?s\b)", re.I)
+# Decade: "1920s", "1920's" (straight or curly apostrophe), "c1900s", "1890s-1910s"
+DECADE_RE = re.compile(r"(?<!\d)(18[5-9]0|19\d0|2000)['’]?s\b", re.I)
+# Two-digit decade, assumed 1900s: "'60s", "60's", "mid 60s", "late-70s"
+SHORT_DECADE_RE = re.compile(r"(?:\B['‘’]|\b(?:early|mid|late)[\s-]*)([1-9]0)['’]?s\b|\b([1-9]0)['’]s\b", re.I)
 
 _token = None
 _token_expires = 0
@@ -72,8 +77,20 @@ def full_size_image(url):
 
 
 def extract_year(title):
+    """Exact year printed in the title, or None ("1920s" is a decade, not a year)."""
     match = YEAR_RE.search(title)
     return int(match.group(1)) if match else None
+
+
+def extract_decade(title):
+    """Decade start (1920 for the 1920s): from the exact year if there is one, else from a
+    decade mention. None when the title spans several decades ("1890s-1910s")."""
+    year = extract_year(title)
+    if year:
+        return year // 10 * 10
+    decades = {int(d) for d in DECADE_RE.findall(title)}
+    decades |= {1900 + int(a or b) for a, b in SHORT_DECADE_RE.findall(title)}
+    return decades.pop() if len(decades) == 1 else None
 
 
 def download_image(url, item_id, dest_dir=ADS_IMAGE_DIR):
@@ -114,11 +131,11 @@ def scrape_query(query):
                 print(f"Image failed for {item['itemId']}: {e}")
                 continue
             cur.execute("""
-                INSERT INTO ads (source, source_id, title, source_url, year, image_path)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO ads (source, source_id, title, source_url, year, decade, image_path)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT DO NOTHING
             """, ("ebay", item["itemId"], item["title"], item.get("itemWebUrl"),
-                  extract_year(item["title"]), image_path))
+                  extract_year(item["title"]), extract_decade(item["title"]), image_path))
             loaded += 1
         conn.commit()
 
@@ -162,7 +179,8 @@ def run_sample(per_query):
                 out.write(json.dumps({
                     "source": "ebay", "source_id": item["itemId"], "query": query,
                     "title": item["title"], "source_url": item.get("itemWebUrl"),
-                    "year": extract_year(item["title"]), "image_path": path,
+                    "year": extract_year(item["title"]), "decade": extract_decade(item["title"]),
+                    "image_path": path,
                 }) + "\n")
                 seen.add(item["itemId"])
                 new += 1
