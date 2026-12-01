@@ -29,8 +29,9 @@ def title_words(title):
     return {w for w in words(title) if w not in GENERIC}
 
 
-def share(part, whole):
-    return len(part & whole) / len(whole) if whole else None
+def coverage(found, target):
+    """Share of the target words that appear in found."""
+    return len(found & target) / len(target) if target else None
 
 
 def mean(values):
@@ -49,6 +50,7 @@ def main():
     parser.add_argument("--device", choices=["cpu", "dml", "cuda"], help="rapidocr only (default TV_OCR_DEVICE)")
     parser.add_argument("--sample-dir", default=SAMPLE_DIR, help="folder holding the sample images + manifest.jsonl")
     parser.add_argument("--limit", type=int, default=200)
+    parser.add_argument("--save", help="write each ad's OCR text and scores to this JSON file")
     args = parser.parse_args()
     if args.device:
         images.OCR_DEVICE = args.device
@@ -80,8 +82,9 @@ def main():
         mine, vision, title = words(text), words(e.get("ocr_text")), title_words(e["title"])
         rows.append({
             "title": e["title"], "chars": len(text),
-            "title_engine": share(title, mine), "title_vision": share(title, vision),
-            "vision_found": share(vision, mine), "also_vision": share(mine, vision),
+            "title_engine": coverage(mine, title), "title_vision": coverage(vision, title),
+            "vision_found": coverage(mine, vision), "also_vision": coverage(vision, mine),
+            "text": text,
         })
         if i % 25 == 0:
             print(f"  {i}/{len(entries)}  {statistics.mean(times):.2f}s per ad", flush=True)
@@ -94,6 +97,10 @@ Ads with text:      {sum(r['chars'] >= 20 for r in rows)}/{len(rows)} (Vision: {
 Title words found:  {mean(r['title_engine'] for r in rows)}  (Vision: {mean(r['title_vision'] for r in rows)})
 Vision words found: {mean(r['vision_found'] for r in rows)}
 Also in Vision:     {mean(r['also_vision'] for r in rows)}""")
+    if args.save:
+        with open(args.save, "w", encoding="utf-8") as f:
+            json.dump({"engine": args.engine, "device": images.OCR_DEVICE, "seconds_per_ad": per_ad, "ads": rows}, f)
+        print(f"Saved per-ad results to {args.save}")
     worst = sorted((r for r in rows if r["title_engine"] is not None and r["title_vision"] is not None),
                    key=lambda r: r["title_engine"] - r["title_vision"])[:5]
     print("\nAds where this engine trails Vision most (title words found, engine vs Vision):")
